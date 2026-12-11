@@ -13,30 +13,29 @@ import eu.pb4.polydex.api.v1.hover.HoverDisplayBuilder;
 import eu.pb4.polydex.api.v1.hover.PolydexTarget;
 import eu.pb4.polydex.impl.book.view.CustomPage;
 import eu.pb4.polydex.impl.book.view.DebugPage;
-import eu.pb4.polydex.impl.book.view.PotionRecipePage;
-import eu.pb4.polydex.impl.book.view.ToolUseOnBlockPage;
 import eu.pb4.polydex.impl.search.VanillaLanguageDownloader;
 import eu.pb4.polydex.mixin.*;
-import eu.pb4.polymer.core.api.item.PolymerItemGroupUtils;
+import eu.pb4.polymer.core.api.item.PolymerCreativeModeTabUtils;
 import it.unimi.dsi.fastutil.Hash;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenCustomHashMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ObjectLinkedOpenHashSet;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
-import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroupEntries;
-import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
+import net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents;
+import net.fabricmc.fabric.api.creativetab.v1.FabricCreativeModeTabOutput;
 import net.fabricmc.fabric.api.tag.convention.v2.ConventionalItemTags;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.metadata.CustomValue;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.arguments.item.ItemParser;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.data.AtlasIds;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentSerialization;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.contents.objects.AtlasSprite;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
@@ -56,17 +55,13 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemStackLinkedSet;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.PotionContents;
-import net.minecraft.world.item.context.DirectionalPlaceContext;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
-import net.minecraft.world.level.ItemLike;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
 import net.minecraft.world.level.block.entity.BannerBlockEntity;
 import net.minecraft.world.level.block.entity.SkullBlockEntity;
-import net.minecraft.world.level.block.state.BlockState;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.jetbrains.annotations.Nullable;
@@ -80,6 +75,8 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 
 public class PolydexImpl {
+    public static boolean embeddedMode = true;
+
     private static final boolean POLYMER_CORE_LOADED = FabricLoader.getInstance().isModLoaded("polymer-core");
     public static final NodeParser PARSER = NodeParser.builder().simplifiedTextFormat().quickText().staticPreParsing().build();
     public static final Map<Identifier, Function<PolydexTarget, HoverDisplay>> DISPLAYS = new HashMap<>();
@@ -117,9 +114,9 @@ public class PolydexImpl {
     public static final Map<Item, Function<ItemStack, @Nullable PolydexEntry>> ITEM_ENTRY_CREATOR = new HashMap<>();
     private static final Comparator<PolydexPage> PAGE_SORT = Comparator.<PolydexPage>comparingInt((x) -> -x.priority()).thenComparing(PolydexPage::sortingId).thenComparing(PolydexPage::identifier);
     private static final Map<String, Component> MOD_NAMES = new HashMap<>();
-    public static Codec<ItemStack> ITEM_STACK_CODEC = ItemStack.STRICT_CODEC;
+    public static Codec<ItemStack> ITEM_STACK_CODEC = ItemStack.OPTIONAL_CODEC;
     public static Codec<Component> TEXT = Codec.either(Codec.STRING, ComponentSerialization.CODEC)
-            .xmap(either -> either.map(x -> PARSER.parseText(x, ParserContext.of()), Function.identity()), Either::right);
+            .xmap(either -> either.map(x -> PARSER.parseComponent(x, ParserContext.of()), Function.identity()), Either::right);
     public static PolydexConfigImpl config = new PolydexConfigImpl();
     @Nullable
     private static CompletableFuture<Void> cacheBuilding = null;
@@ -195,8 +192,8 @@ public class PolydexImpl {
         }
 
         if (POLYMER_CORE_LOADED) {
-            for (var group : PolymerItemGroupUtils.REGISTRY) {
-                var data = new ItemGroupData(PolymerItemGroupUtils.getId(group), group, context.enabledFeatures());
+            for (var group : PolymerCreativeModeTabUtils.REGISTRY) {
+                var data = new ItemGroupData(PolymerCreativeModeTabUtils.getId(group), group, context.enabledFeatures());
                 ((CreativeModeTabAccessor) group).getDisplayItemsGenerator().accept(context, data);
                 var tmp = new ArrayList<>(data.stacks);
                 data.stacks.clear();
@@ -211,13 +208,13 @@ public class PolydexImpl {
     }
 
     public static void callItemGroupEvents(Identifier id, CreativeModeTab itemGroup, List<ItemStack> parentTabStacks, List<ItemStack> searchTabStacks, CreativeModeTab.ItemDisplayParameters context) {
-        FabricItemGroupEntries fabricCollector = new FabricItemGroupEntries(context, parentTabStacks, searchTabStacks);
+        var fabricCollector = new FabricCreativeModeTabOutput(context, parentTabStacks, searchTabStacks);
         try {
-            ItemGroupEvents.modifyEntriesEvent(ResourceKey.create(Registries.CREATIVE_MODE_TAB, id)).invoker().modifyEntries(fabricCollector);
+            CreativeModeTabEvents.modifyOutputEvent(ResourceKey.create(Registries.CREATIVE_MODE_TAB, id)).invoker().modifyOutput(fabricCollector);
         } catch (Throwable ignored) {}
 
         try {
-            ItemGroupEvents.MODIFY_ENTRIES_ALL.invoker().modifyEntries(itemGroup, fabricCollector);
+            CreativeModeTabEvents.MODIFY_OUTPUT_ALL.invoker().modifyOutput(itemGroup, fabricCollector);
         } catch (Throwable e) {
 
         }
@@ -399,24 +396,6 @@ public class PolydexImpl {
         }
     }
 
-    public static void potionRecipe(MinecraftServer server, Consumer<PolydexPage> consumer) {
-        var itemRecipes = ((PotionBrewingAccessor) server.potionBrewing()).getContainerMixes();
-        var potionRecipes = ((PotionBrewingAccessor) server.potionBrewing()).getPotionMixes();
-
-        for (var recipe : itemRecipes) {
-            consumer.accept(new PotionRecipePage.ItemBase(Identifier.parse("minecraft:brewing/item/"
-                    + recipe.from().unwrapKey().get().identifier().toDebugFileName() + "/" + recipe.to().unwrapKey().get().identifier().toDebugFileName()), recipe));
-        }
-
-        for (var recipe : potionRecipes) {
-            consumer.accept(new PotionRecipePage.PotionBase(Identifier.parse("minecraft:brewing/potion/"
-                    + recipe.from().unwrapKey().get().identifier().toDebugFileName() + "/" + recipe.to().unwrapKey().get().identifier().toDebugFileName()),
-                    recipe));
-        }
-
-
-    }
-
     public static void defaultBuilder(HoverDisplayBuilder displayBuilder) {
         var target = displayBuilder.getTarget();
         var entity = target.entity();
@@ -462,11 +441,16 @@ public class PolydexImpl {
                     }
 
                     for (var effect : livingEntity.getActiveEffects()) {
-                        effects.add(Component.literal("⚗").setStyle(net.minecraft.network.chat.Style.EMPTY.withColor(effect.getEffect().value().getColor())));
+                        if (config.displayTrueMobEffectIcons) {
+                            effects.add(Component.object(new AtlasSprite(AtlasIds.GUI, effect.getEffect().unwrapKey().orElseThrow().identifier().withPrefix("mob_effect/")))
+                                    .setStyle(Style.EMPTY.withShadowColor(0)));
+                        } else {
+                            effects.add(Component.literal("⚗").setStyle(Style.EMPTY.withColor(effect.getEffect().value().getColor())));
+                        }
                     }
 
                     if (!effects.isEmpty()) {
-                        displayBuilder.setComponent(HoverDisplayBuilder.EFFECTS, PolydexImplUtils.mergeText(effects, PolydexImplUtils.SPACE_SEPARATOR));
+                        displayBuilder.setComponent(HoverDisplayBuilder.EFFECTS, PolydexImplUtils.mergeText(effects, config.displayTrueMobEffectIcons ? Component.empty() : PolydexImplUtils.SPACE_SEPARATOR));
                     }
                 }
             }
@@ -511,9 +495,9 @@ public class PolydexImpl {
             }
 
             if (config.displayAdditional && target.blockEntity() instanceof AbstractFurnaceBlockEntity furnace) {
-                displayBuilder.setComponent(HoverDisplayBuilder.INPUT, PolydexPageUtils.createText(furnace.getItem(0)));
-                displayBuilder.setComponent(HoverDisplayBuilder.FUEL, PolydexPageUtils.createText(furnace.getItem(1)));
-                displayBuilder.setComponent(HoverDisplayBuilder.OUTPUT, PolydexPageUtils.createText(furnace.getItem(2)));
+                displayBuilder.setComponent(HoverDisplayBuilder.INPUT, PolydexPageUtils.createCountedComponent(furnace.getItem(0)));
+                displayBuilder.setComponent(HoverDisplayBuilder.FUEL, PolydexPageUtils.createCountedComponent(furnace.getItem(1)));
+                displayBuilder.setComponent(HoverDisplayBuilder.OUTPUT, PolydexPageUtils.createCountedComponent(furnace.getItem(2)));
             }
 
             if (PolydexImpl.config.displayMiningProgress && target.isMining()) {
@@ -590,11 +574,27 @@ public class PolydexImpl {
     }
 
     public static void blockInteractions(MinecraftServer server, Consumer<PolydexPage> polydexPageConsumer) {
-        var items = server.registryAccess().lookupOrThrow(Registries.ITEM);
-        var axes = PolydexIngredient.of(Ingredient.of(items.getOrThrow(ItemTags.AXES)));
-        var shovels = PolydexIngredient.of(Ingredient.of(items.getOrThrow(ItemTags.SHOVELS)));
-        var hoes = PolydexIngredient.of(Ingredient.of(items.getOrThrow(ItemTags.HOES)));
-        {
+        /*var items = server.registryAccess().lookupOrThrow(Registries.ITEM);
+
+        for (var transformer : server.registryAccess().lookupOrThrow(Registries.BLOCK_TRANSFORMER).asHolderIdMap()) {
+            var tools = items.componentLookup().findAll(DataComponents.BLOCK_TRANSFORMER, transformer);
+
+            if (tools.isEmpty()) {
+                continue;
+            }
+            var map = new Reference2ObjectOpenHashMap<Item, LinkedHashSet<Item>>();
+
+            for (var transform : transformer.value().transforms()) {
+                var a = transform.blockStateProvider().value().getOptionalState();
+                var b = entry.getValue().asItem();
+                if (a != null && b != null) {
+                    map.computeIfAbsent(b, (c) -> new LinkedHashSet<>()).add(a);
+                }
+            }
+        }*/
+
+
+        /*{
             var map = new Reference2ObjectOpenHashMap<Item, LinkedHashSet<Item>>();
             for (var entry : AxeItemAccessor.getSTRIPPABLES().entrySet()) {
                 var a = entry.getKey().asItem();
@@ -670,7 +670,7 @@ public class PolydexImpl {
             }
         } catch (Throwable e) {
 
-        }
+        }*/
 
 
     }
@@ -778,7 +778,7 @@ public class PolydexImpl {
                         var obj = val.getAsObject();
                         Component display;
                         if (obj.containsKey("name")) {
-                            display = PARSER.parseText(obj.get("name").getAsString(), ParserContext.of());
+                            display = PARSER.parseComponent(obj.get("name").getAsString(), ParserContext.of());
                         } else {
                             display = Component.literal(mod.getMetadata().getName());
                         }

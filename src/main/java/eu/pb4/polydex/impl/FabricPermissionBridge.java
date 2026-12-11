@@ -1,0 +1,23 @@
+package eu.pb4.polydex.impl;
+
+import net.fabricmc.fabric.api.permission.v1.PermissionPredicates;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.permissions.PermissionLevel;
+
+import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
+
+public class FabricPermissionBridge {
+    public static Predicate<CommandSourceStack> requireCustom(Identifier permission, PermissionLevel level, BooleanSupplier supplier) {
+        return PermissionPredicates.custom(ctx -> supplier.getAsBoolean() && ctx.checkPermission(permission, level), false);
+    }
+
+    public static Predicate<CommandSourceStack> require(Identifier permission, PermissionLevel level) {
+        return PermissionPredicates.require(permission, level);
+    }
+
+    public static Predicate<CommandSourceStack> require(Identifier permission, boolean def) {
+        return PermissionPredicates.require(permission, def);
+    }
+}

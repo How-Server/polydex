@@ -1,14 +1,13 @@
 plugins {
-	id 'fabric-loom' version '1.13.+'
+	id 'net.fabricmc.fabric-loom' version '1.19.+'
 	id 'maven-publish'
-	id "com.modrinth.minotaur" version "2.+"
-	id 'com.matthewprenger.cursegradle' version '1.4.0'
+	id "me.modmuss50.mod-publish-plugin" version "2.2.0"
+
 }
 
-sourceCompatibility = JavaVersion.VERSION_21
-targetCompatibility = JavaVersion.VERSION_21
-
-archivesBaseName = project.archives_base_name
+base {
+	archivesName = project.archives_base_name
+}
 version = project.mod_version + "+" + project.minecraft_version
 group = project.maven_group
 
@@ -56,30 +55,21 @@ repositories {
 dependencies {
 	//to change the versions see the gradle.properties file
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
-	mappings loom.officialMojangMappings()
-	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
-	modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 
 	// Server side stuff
-	modImplementation include("eu.pb4:sgui:${project.sgui_version}")
-	modImplementation include("eu.pb4:polymer-resource-pack:${project.polymer_version}")
-	modImplementation include("eu.pb4:polymer-resource-pack-extras:${project.polymer_version}")
-	modImplementation include("eu.pb4:placeholder-api:${project.placeholder_version}")
-	modImplementation include("eu.pb4:predicate-api:${project.predicate_version}")
-	modImplementation include("eu.pb4:player-data-api:${project.player_data_version}")
-	modImplementation include("eu.pb4:sidebar-api:${project.sidebar_version}")
-	modImplementation include("xyz.nucleoid:server-translations-api:${project.stapi_version}")
-	modImplementation include("me.lucko:fabric-permissions-api:0.6.0-patbox")
+	implementation include("eu.pb4:sgui:${project.sgui_version}")
+	implementation include("eu.pb4:polymer-resource-pack:${project.polymer_version}")
+	implementation include("eu.pb4:polymer-resource-pack-extras:${project.polymer_version}")
+	implementation include("eu.pb4:placeholder-api:${project.placeholder_version}")
+	implementation include("eu.pb4:predicate-api:${project.predicate_version}")
+	implementation include("eu.pb4:player-data-api:${project.player_data_version}")
+	implementation include("eu.pb4:sidebar-api:${project.sidebar_version}")
+	implementation include("xyz.nucleoid:server-translations-api:${project.stapi_version}")
 
-	modCompileOnly "alexiil.mc.lib:libmultipart-all:0.11.0"
-
-	modCompileOnly "eu.pb4:polymer-core:${project.polymer_version}"
-	modLocalRuntime "eu.pb4:polymer-autohost:${project.polymer_version}"
-	//modCompileOnly "dev.emi:emi-fabric:1.0.10+1.20.1"
-
-
-	//modLocalRuntime 'maven.modrinth:goml-reserved:1.5.0-beta.1'
-	//modLocalRuntime 'maven.modrinth:polymer-ports-waystones:2.4.1-polymerport.2'
+	compileOnly "eu.pb4:polymer-core:${project.polymer_version}"
+	localRuntime "eu.pb4:polymer-autohost:${project.polymer_version}"
 }
 
 processResources {
@@ -108,7 +98,7 @@ publishing {
 		mavenJava(MavenPublication) {
 			mavenJava(MavenPublication) {
 				groupId = rootProject.maven_group
-				artifactId = project.archivesBaseName
+				artifactId = project.archives_base_name
 				version = project.version
 
 				from components.java
@@ -138,48 +128,39 @@ publishing {
 	}
 }
 
+publishMods {
+	changelog = System.getenv("CHANGELOG")
+	type = project.mod_version.contains("-") ? BETA : STABLE
+	file = jar.archiveFile
+	modLoaders.add("fabric")
 
-curseforge {
 	if (System.getenv("CURSEFORGE")) {
-		apiKey = System.getenv("CURSEFORGE")
+		curseforge {
+			projectId = "580643"
+			accessToken = System.getenv("CURSEFORGE")
+			client = true
+			server = true
 
-		project {
-			id = "580643"
-			releaseType = "release"
-			changelog = System.getenv("CHANGELOG")
-			changelogType = "markdown"
-			addGameVersion((project.minecraft_version.contains("-") ? ((String) project.minecraft_version.split("-")[0] + "-snapshot") : project.minecraft_version))
-			addGameVersion "Fabric"
-			mainArtifact(remapJar)
-
-			afterEvaluate {
-				uploadTask.dependsOn("remapJar")
+			minecraftVersions.add((project.minecraft_version.contains("-") ? ((String) project.minecraft_version.split("-")[0] + "-snapshot") : project.minecraft_version))
+			for (String a : project.mc_extra_supported.split(",")) {
+				if (!a.strip().isEmpty()) {
+					minecraftVersions.add(a.strip())
+				}
 			}
 		}
 	}
 
-	options {
-		forgeGradleIntegration = false
-	}
+	if (System.getenv("MODRINTH")) {
+		modrinth {
+			accessToken = System.getenv("MODRINTH")
+			projectId = 'm5NB7FJE'
 
-	remapJar {
-		finalizedBy project.tasks.curseforge
-	}
-}
-
-if (System.getenv("MODRINTH")) {
-	modrinth {
-		token = System.getenv("MODRINTH")
-		projectId = 'm5NB7FJE'
-		versionNumber = "" + version
-		changelog = System.getenv("CHANGELOG")
-		// On fabric, use 'remapJar' instead of 'jar'
-		uploadFile = remapJar
-		gameVersions = [((String) project.minecraft_version)]
-		loaders = ["fabric", "quilt"]
-	}
-
-	remapJar {
-		finalizedBy project.tasks.modrinth
+			minecraftVersions.add(project.minecraft_version);
+			for (String a : project.mc_extra_supported.split(",")) {
+				if (!a.strip().isEmpty()) {
+					minecraftVersions.add(a.strip())
+				}
+			}
+		}
 	}
 }

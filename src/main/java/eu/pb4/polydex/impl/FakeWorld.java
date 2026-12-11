@@ -19,12 +19,14 @@ import net.minecraft.util.AbortableIterationConsumer;
 import net.minecraft.util.random.WeightedList;
 import net.minecraft.world.*;
 import net.minecraft.world.attribute.EnvironmentAttributeSystem;
+import net.minecraft.world.clock.ClockInstance;
+import net.minecraft.world.clock.ClockManager;
+import net.minecraft.world.clock.WorldClock;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragonPart;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.flag.FeatureFlagSet;
-import net.minecraft.world.item.alchemy.PotionBrewing;
 import net.minecraft.world.item.crafting.RecipeAccess;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.ExplosionDamageCalculator;
@@ -32,7 +34,6 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.entity.FuelValues;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.border.WorldBorder;
 import net.minecraft.world.level.chunk.ChunkAccess;
@@ -177,16 +178,14 @@ public class FakeWorld extends Level implements LightChunk {
         }
     };
     private final RecipeAccess recipeManager;
-    private final PotionBrewing brewingRecipeRegistry;
     private final TickRateManager tickManager = new TickRateManager();
     private final FeatureFlagSet featureSet;
 
     public FakeWorld(WritableLevelData properties, ResourceKey<Level> registryRef, RegistryAccess manager,
-                      PotionBrewing brewingRecipeRegistry, FeatureFlagSet featureSet,
+                      FeatureFlagSet featureSet,
                       RecipeAccess recipeManager, Holder<DimensionType> dimensionType,
-                      boolean isClient, boolean debugWorld, long seed) {
-        super(properties, registryRef, manager, dimensionType, isClient, debugWorld, seed, 0);
-        this.brewingRecipeRegistry = brewingRecipeRegistry;
+                      boolean isClient) {
+        super(properties, registryRef, manager, dimensionType, isClient,  0);
         this.recipeManager = recipeManager;
         this.featureSet = featureSet;
     }
@@ -196,13 +195,10 @@ public class FakeWorld extends Level implements LightChunk {
                 new FakeWorldProperties(),
                 ResourceKey.create(Registries.DIMENSION, Identifier.fromNamespaceAndPath("polydex", "fake_world")),
                 server.registryAccess(),
-                server.potionBrewing(),
                 server.overworld().enabledFeatures(),
                 server.getRecipeManager(),
                 Holder.direct(server.overworld().dimensionType()),
-                false,
-                true,
-                1
+                false
         );
     }
 
@@ -224,11 +220,6 @@ public class FakeWorld extends Level implements LightChunk {
     @Override
     public void explode(@Nullable Entity entity, @Nullable DamageSource damageSource, @Nullable ExplosionDamageCalculator behavior, double x, double y, double z, float power, boolean createFire, ExplosionInteraction explosionSourceType, ParticleOptions smallParticle, ParticleOptions largeParticle, WeightedList<ExplosionParticleInfo> blockParticles, Holder<SoundEvent> soundEvent) {
 
-    }
-
-    @Override
-    public String gatherChunkSourceStats() {
-        return "FakeWorld!";
     }
 
     @Override
@@ -284,6 +275,36 @@ public class FakeWorld extends Level implements LightChunk {
     }
 
     @Override
+    public ClockManager clockManager() {
+        return new ClockManager() {
+            @Override
+            public ClockInstance getInstance(Holder<WorldClock> definition) {
+                return new ClockInstance() {
+                    @Override
+                    public long totalTicks() {
+                        return 0;
+                    }
+
+                    @Override
+                    public float partialTick() {
+                        return 0;
+                    }
+
+                    @Override
+                    public float rate() {
+                        return 0;
+                    }
+
+                    @Override
+                    public boolean isPaused() {
+                        return false;
+                    }
+                };
+            }
+        };
+    }
+
+    @Override
     public EnvironmentAttributeSystem environmentAttributes() {
         return EnvironmentAttributeSystem.builder().build();
     }
@@ -314,23 +335,8 @@ public class FakeWorld extends Level implements LightChunk {
     }
 
     @Override
-    public PotionBrewing potionBrewing() {
-        return null;
-    }
-
-    @Override
-    public FuelValues fuelValues() {
-        return null;
-    }
-
-    @Override
     public FeatureFlagSet enabledFeatures() {
         return this.featureSet;
-    }
-
-    @Override
-    public float getShade(Direction direction, boolean shaded) {
-        return 0;
     }
 
     @Override
@@ -339,7 +345,7 @@ public class FakeWorld extends Level implements LightChunk {
     }
 
     @Override
-    public Holder<Biome> getUncachedNoiseBiome(int biomeX, int biomeY, int biomeZ) {
+    public Holder<Biome> getUncachedBiome(int x, int y, int z) {
         return this.registryAccess().lookupOrThrow(Registries.BIOME).getOrThrow(Biomes.PLAINS);
     }
 
@@ -377,26 +383,6 @@ public class FakeWorld extends Level implements LightChunk {
         @Override
         public long getGameTime() {
             return 0;
-        }
-
-        @Override
-        public long getDayTime() {
-            return 0;
-        }
-
-        @Override
-        public boolean isThundering() {
-            return false;
-        }
-
-        @Override
-        public boolean isRaining() {
-            return false;
-        }
-
-        @Override
-        public void setRaining(boolean raining) {
-
         }
 
         @Override
